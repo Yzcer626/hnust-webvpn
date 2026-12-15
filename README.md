@@ -6,18 +6,34 @@
 
 ## 快速安装
 
-在**准备使用技能的项目根目录**打开 Windows PowerShell 5.1，执行以下命令。第一行下载源码，第二行将技能复制到当前项目并启动安装引导。
+### 让 AI 帮你安装
+
+把下面这句话发给能操作当前工作区的 AI 助手即可。
+
+> 请按 https://github.com/Yzcer626/hnust-webvpn 的 README 快速安装到当前工作区，自动清理临时源码。学号和密码由我在本机输入。
+
+### 手动安装
+
+在目标项目根目录打开 Windows PowerShell 5.1，确认已安装 Git，运行以下命令。
 
 ```powershell
-git clone https://github.com/Yzcer626/hnust-webvpn.git
-.\hnust-webvpn\.agents\skills\hnust-webvpn\install.ps1 -ProjectRoot .
+if (Test-Path -LiteralPath '.\.agents\skills\hnust-webvpn') {
+    Write-Host '技能目录已存在，已跳过下载。如果目录中仍有 install.ps1，可运行它继续安装。'
+} else {
+    $src = Join-Path ([IO.Path]::GetTempPath()) ('hnust-webvpn-' + [guid]::NewGuid().ToString('N'))
+    git clone --depth 1 https://github.com/Yzcer626/hnust-webvpn.git $src
+    if ($LASTEXITCODE -eq 0) {
+        & (Join-Path $src '.agents\skills\hnust-webvpn\install.ps1') -ProjectRoot . -RemoveSource
+    }
+}
 ```
 
 没有 Git 时可下载 [ZIP](https://github.com/Yzcer626/hnust-webvpn/archive/refs/heads/main.zip)，将压缩包中的 `.agents/skills/hnust-webvpn/` 整个文件夹复制到项目的 `.agents/skills/` 下，然后按[首次安装引导](.agents/skills/hnust-webvpn/INSTALL.md)操作。
 
 - 在本机的 Windows 凭据提示中填写学号或工号以及统一认证密码。**不要在聊天、命令行参数或 GitHub 中填写凭据。**
 - 安装器不会覆盖已有技能目录。若中途取消，从项目根目录运行 `.\.agents\skills\hnust-webvpn\install.ps1` 即可继续。已有凭据会保留。
-- 安装器只做离线转换和本地凭据读回检查。成功后自动删除安装副本里的 `INSTALL.md` 与 `install.ps1`，保留下载的源码模板。直接在技能目录运行安装脚本会清理该目录中的两个引导文件。
+- 快速安装会在 Windows 临时目录下载源码。技能复制完成后，退出引导时会自动清理本次下载的源码目录。若源码有改动或新增文件，安装器会保留它并提示。已有仓库和手动下载的 ZIP 不受影响。
+- 安装器只做离线转换和本地凭据读回检查。检查通过后自动删除安装副本里的 `INSTALL.md` 与 `install.ps1`，项目中仅留下 `.agents/skills/hnust-webvpn/` 下的技能文件。
 - 重新打开项目或启动新的助手会话，即可让支持项目技能的工具发现它。仅需离线转换时可直接复制技能目录，跳过安装脚本。
 
 ## 如何使用

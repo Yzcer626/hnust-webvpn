@@ -1,10 +1,35 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
-param([string]$ProjectRoot)
+param(
+    [string]$ProjectRoot,
+    [switch]$RemoveSource
+)
 
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop') {
     throw '请在 Windows PowerShell 5.1 中运行安装引导。'
+}
+if ($RemoveSource -and -not $ProjectRoot) {
+    throw '使用 -RemoveSource 时需要指定 -ProjectRoot。'
+}
+
+function Test-TemporarySource {
+    param([string]$Source)
+
+    $folder = Get-Item -LiteralPath $Source -Force
+    $temp = Get-Item -LiteralPath ([IO.Path]::GetTempPath()) -Force
+    if ($folder.Parent.FullName -ne $temp.FullName.TrimEnd('\') -or
+        $folder.Name -cnotmatch '^hnust-webvpn-[a-f0-9]{32}$' -or
+        ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        -not (Test-Path -LiteralPath (Join-Path $Source '.git') -PathType Container)) {
+        return $false
+    }
+    $origin = git -C $Source remote get-url origin
+    if ($LASTEXITCODE -ne 0 -or $origin -ne 'https://github.com/Yzcer626/hnust-webvpn.git') {
+        return $false
+    }
+    $changes = git -C $Source status --porcelain --untracked-files=all --ignored
+    return ($LASTEXITCODE -eq 0 -and -not $changes)
 }
 
 # 仅复制发布清单中的文件。已安装的目录可能含有用户修改，不能覆盖。
@@ -23,13 +48,32 @@ if ($PSBoundParameters.ContainsKey('ProjectRoot')) {
     if (Test-Path -LiteralPath $target) {
         throw '目标技能目录已存在。如之前中断，请直接运行目标目录内的 install.ps1。'
     }
+    if ($RemoveSource) {
+        $source = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\..') -Force).FullName
+        if ($target.StartsWith($source + '\', [StringComparison]::OrdinalIgnoreCase) -or
+            -not (Test-TemporarySource -Source $source)) {
+            throw '仅可清理快速安装命令创建的干净临时仓库。从已有仓库安装时请省略 -RemoveSource。'
+        }
+    }
     [void](New-Item -ItemType Directory -Path $target)
     foreach ($file in $files) {
         $dest = Join-Path $target $file
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         [IO.File]::Copy((Join-Path $PSScriptRoot $file), $dest, $false)
     }
-    & (Join-Path $target 'install.ps1')
+    # 完整副本已就位。即使用户取消凭据输入，也能从项目内继续安装。
+    try {
+        & (Join-Path $target 'install.ps1')
+    } finally {
+        if ($RemoveSource) {
+            if (Test-TemporarySource -Source $source) {
+                Remove-Item -LiteralPath $source -Recurse -Force
+                Write-Host '已清理本次下载的临时源码目录。'
+            } else {
+                Write-Warning '临时仓库发生变化，已保留源码目录。'
+            }
+        }
+    }
     return
 }
 
